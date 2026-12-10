@@ -78,7 +78,7 @@
   .cfil button.on{background:#555;border-color:#555;color:#fff}
   .crow{display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:6px;font-size:14px;padding:5px 0;border-bottom:1px dashed #efe3bf}
   .crow .cc{font-size:12px;color:var(--mute)}
-  .crow.out .cn{color:#999}
+  .crow.c-out .cn{color:#999}
   .hidden{display:none}
   .actions{display:flex;gap:10px;margin-top:4px}
   .actions .btn{flex:1}
@@ -251,7 +251,7 @@ function catalogHTML(list){
   list.forEach(p=>{
     if(p.category!==last){ ci++; rows += `<div class="dcat ccat" data-c="${ci}">${esc(p.category)}</div>`; last=p.category; }
     const g = stGroup(p.status);
-    rows += `<div class="crow ${g}" data-g="${g}" data-c="${ci}"><span class="cc">${esc(p.code)}</span><span class="cn">${esc(p.name)}${p.note?`<small style="color:#888">（${esc(p.note)}）</small>`:''}</span><span>${limTag(p)}${stTag(p.status||'未定')}</span></div>`;
+    rows += `<div class="crow c-${g}" data-g="${g}" data-c="${ci}"><span class="cc">${esc(p.code)}</span><span class="cn">${esc(p.name)}${p.note?`<small style="color:#888">（${esc(p.note)}）</small>`:''}</span><span>${limTag(p)}${stTag(p.status||'未定')}</span></div>`;
   });
   return `<div class="sec"><h3><span class="tag allc">本季產品清單</span><span class="upd">共 ${list.length} 項</span></h3>
     <details class="daily"><summary>可訂購 ${cnt('ok')}・即將到貨 ${cnt('eta')}・暫缺 ${cnt('out')}<span class="more">點開查看</span></summary>
