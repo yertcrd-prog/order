@@ -70,23 +70,35 @@
   .hidden{display:none}
   .actions{display:flex;gap:10px;margin-top:4px}
   .actions .btn{flex:1}
+  #hello a{color:#fff;margin-left:8px;font-size:12px;opacity:.9}
 </style>
 </head>
 <body>
 <header>
   <h1>2027 LS春節 線上訂購</h1>
-  <p>選好商品與數量，填寫聯絡資料即可送出</p>
+  <p id="hello">選好商品與數量，填寫聯絡資料即可送出</p>
 </header>
 
 <main>
+  <!-- 0. 輸入客戶代碼 -->
+  <section id="login" class="hidden">
+    <div class="card">
+      <h2>請輸入客戶代碼</h2>
+      <p style="color:#888;font-size:14px;margin:0 0 4px">代碼請向我們索取</p>
+      <input class="f" id="code" autocapitalize="characters" autocomplete="off" placeholder="例如 AB3K9XQ2">
+      <div class="err" id="loginErr"></div>
+      <button class="btn" style="width:100%" id="enter">進入</button>
+    </div>
+  </section>
+
   <!-- 1. 選商品 -->
-  <section id="pick">
+  <section id="pick" class="hidden">
     <div class="notice hidden" id="notice"></div>
     <div class="tools">
       <input class="search" id="q" type="search" placeholder="搜尋品名或編號">
       <div class="chips" id="chips"></div>
     </div>
-    <div id="list"><div class="center" style="color:#888">商品載入中…</div></div>
+    <div id="list"></div>
   </section>
 
   <!-- 2. 填資料＋確認 -->
@@ -123,7 +135,7 @@
   </section>
 </main>
 
-<div class="bar" id="bar">
+<div class="bar hidden" id="bar">
   <div class="sum"><b id="barQty" style="color:var(--ink);font-size:16px">尚未選擇商品</b></div>
   <button class="btn" id="next" disabled>下一步</button>
 </div>
@@ -145,20 +157,46 @@ const qty = {};
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-async function load(){
+let custCode = '';
+let customer = null;
+
+async function load(code){
+  code = String(code||'').trim().toUpperCase();
+  if(!code){ show('login'); return; }
+  $('enter').disabled = true; $('enter').textContent = '載入中…'; $('loginErr').textContent = '';
   try{
-    if(!API_URL){ products = DEMO; renderNotice(DEMO_NOTICE); }
+    let d;
+    if(!API_URL){ d = {ok:true, customer:{name:'預覽客戶',phone:''}, products:DEMO, notice:DEMO_NOTICE}; }
     else{
-      const r = await fetch(API_URL);
-      const d = await r.json();
-      products = d.products || [];
-      renderNotice(d.notice);
+      const r = await fetch(API_URL + '?code=' + encodeURIComponent(code));
+      d = await r.json();
     }
+    if(!d.ok){
+      try{ localStorage.removeItem('custCode'); }catch(e){}
+      $('code').value = code;
+      $('loginErr').textContent = d.error || '代碼錯誤';
+      show('login'); return;
+    }
+    custCode = code; customer = d.customer || {};
+    try{ localStorage.setItem('custCode', code); }catch(e){}
+    $('hello').innerHTML = `您好，${esc(customer.name||'')}<a href="#" id="logout">切換客戶</a>`;
+    $('logout').onclick = (ev)=>{ ev.preventDefault(); try{ localStorage.removeItem('custCode'); }catch(e){} location.href = location.pathname; };
+    if(!$('name').value) $('name').value = customer.name || '';
+    if(!$('phone').value) $('phone').value = customer.phone || '';
+    products = d.products || [];
+    renderNotice(d.notice);
     render();
+    show('pick');
   }catch(e){
-    $('list').innerHTML = '<div class="center" style="color:#888">商品載入失敗，請重新整理</div>';
+    $('loginErr').textContent = '連線失敗，請稍後再試';
+    show('login');
+  }finally{
+    $('enter').disabled = false; $('enter').textContent = '進入';
   }
 }
+
+$('enter').onclick = ()=>load($('code').value);
+$('code').addEventListener('keydown', e=>{ if(e.key==='Enter') load($('code').value); });
 
 function renderNotice(n){
   n = n || {};
@@ -253,7 +291,7 @@ function summaryHTML(items){
 }
 
 function show(id){
-  ['pick','form','done'].forEach(s=>$(s).classList.toggle('hidden', s!==id));
+  ['login','pick','form','done'].forEach(s=>$(s).classList.toggle('hidden', s!==id));
   $('bar').classList.toggle('hidden', id!=='pick');
   window.scrollTo(0,0);
 }
@@ -281,13 +319,12 @@ $('submit').onclick = async ()=>{
       await new Promise(r=>setTimeout(r,600));
       res = {ok:true, orderNo:'預覽-001'};
     }else{
-      const r = await fetch(API_URL,{method:'POST',body:JSON.stringify({name,phone,items:items.map(p=>({code:p.code,qty:p.qty}))})});
+      const r = await fetch(API_URL,{method:'POST',body:JSON.stringify({code:custCode,name,phone,items:items.map(p=>({code:p.code,qty:p.qty}))})});
       res = await r.json();
     }
     if(!res.ok) throw new Error(res.error||'送出失敗');
     $('orderNo').textContent = res.orderNo;
     $('doneSummary').innerHTML = summaryHTML(items);
-    try{ localStorage.setItem('orderContact', JSON.stringify({name,phone})); }catch(e){}
     show('done');
   }catch(e){
     $('err').textContent = e.message || '送出失敗，請稍後再試';
@@ -301,13 +338,13 @@ $('again').onclick = ()=>{
   render(); show('pick');
 };
 
-// 記住上次填的聯絡資料
-try{
-  const c = JSON.parse(localStorage.getItem('orderContact')||'null');
-  if(c){ $('name').value=c.name||''; $('phone').value=c.phone||''; }
-}catch(e){}
 
-load();
+// 網址可帶代碼：.../order/?c=代碼；否則用上次輸入過的代碼
+(function(){
+  let c = new URLSearchParams(location.search).get('c') || '';
+  if(!c){ try{ c = localStorage.getItem('custCode') || ''; }catch(e){} }
+  load(c);
+})();
 </script>
 </body>
 </html>
