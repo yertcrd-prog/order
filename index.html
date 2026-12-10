@@ -7,6 +7,7 @@
 <style>
   :root{--red:#c0392b;--red-d:#962d22;--bg:#f6f4f1;--card:#fff;--ink:#222;--mute:#888;--line:#e6e2dc}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body,button,input,a,summary,.item{touch-action:manipulation}
   body{margin:0;font-family:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink);font-size:16px}
   header{background:var(--red);color:#fff;padding:18px 16px 14px}
   header h1{margin:0;font-size:20px}
@@ -82,6 +83,10 @@
   .hidden{display:none}
   .actions{display:flex;gap:10px;margin-top:4px}
   .actions .btn{flex:1}
+  .step .qty{width:76px;height:42px;text-align:center;font-size:18px;font-weight:600;border:1px solid #ccc;border-radius:8px;background:#fff;color:var(--ink)}
+  .step .qty:focus{outline:none;border-color:var(--red);box-shadow:0 0 0 2px rgba(192,57,43,.15)}
+  .item.on .step .qty{border-color:var(--red)}
+  .qtyu{font-size:14px;color:#888}
   #hello a{color:#fff;margin-left:8px;font-size:12px;opacity:.9}
 </style>
 </head>
@@ -277,11 +282,10 @@ function render(){
     }
     const q = qty[i] || 0;
     html += `<div class="item ${q?'on':''}" id="it${i}" data-c="${cats.length-1}" data-t="${esc((p.code+' '+p.name).toLowerCase())}">
-      <div class="info"><div class="name"><span class="code">${esc(p.code)}</span>${esc(p.name)} ${limTag(p)}${stTag(p.status)}</div>${p.note?`<div class="price" style="color:#b06a00">${esc(p.note)}</div>`:''}<div class="price" style="color:#888">${[p.spec&&'規格 '+esc(p.spec), p.unit&&'單位：'+esc(p.unit)].filter(Boolean).join('　')}</div></div>
+      <div class="info"><div class="name"><span class="code">${esc(p.code)}</span>${esc(p.name)} ${limTag(p)}${stTag(p.status)}</div>${p.note?`<div class="price" style="color:#b06a00">${esc(p.note)}</div>`:''}<div class="price" style="color:#888">${p.spec?'規格 '+esc(p.spec):''}</div></div>
       <div class="step">
-        <button aria-label="減少" onclick="chg(${i},-1)">−</button>
-        <input type="number" inputmode="numeric" min="0" value="${q}" onchange="setQ(${i},this.value)">
-        <button class="plus" aria-label="增加" onclick="chg(${i},1)">+</button>
+        <input class="qty" type="number" inputmode="numeric" pattern="[0-9]*" min="0" placeholder="0" value="${q||''}" oninput="setQ(${i},this.value,true)" onblur="setQ(${i},this.value)" aria-label="訂購數量">
+        <span class="qtyu">${esc(p.unit||'箱')}</span>
       </div></div>`;
   });
   $('list').innerHTML = html;
@@ -308,12 +312,12 @@ function filter(){
 }
 $('q').addEventListener('input', filter);
 
-function setQ(i,v){
+function setQ(i,v,typing){
   v = Math.max(0, Math.min(9999, Math.floor(Number(v)||0)));
   qty[i] = v;
   const el = $('it'+i);
   el.classList.toggle('on', v>0);
-  el.querySelector('input').value = v;
+  if(!typing) el.querySelector('input').value = v || '';
   updateBar();
 }
 function chg(i,d){ setQ(i,(qty[i]||0)+d); }
@@ -323,7 +327,7 @@ function picked(){ return products.map((p,i)=>({...p,qty:qty[i]||0})).filter(p=>
 function updateBar(){
   const items = picked();
   const count = items.reduce((s,p)=>s+p.qty,0);
-  $('barQty').textContent = count ? `已選 ${items.length} 項，共 ${count} 件` : '尚未選擇商品';
+  $('barQty').textContent = count ? `已選 ${items.length} 項，共 ${count} 箱` : '尚未選擇商品';
   $('next').disabled = !count;
 }
 
