@@ -69,6 +69,16 @@
   .st.slow{background:#fdecd2;color:#b06a00}
   .st.lim{background:#fff;color:var(--red);border:1px solid var(--red);padding:0 7px}
   .limnote{font-size:13px;color:var(--red);margin-top:8px}
+  .st.sout{background:#eee;color:#888}
+  .st.seta{background:#e4eefb;color:#2a5ea8}
+  .notice h3 .tag.allc{background:#555}
+  .notice .sec{border-top:1px dashed #efd9a0;margin-top:10px;padding-top:10px}
+  .cfil{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 4px}
+  .cfil button{border:1px solid #e3d3a8;background:#fff;border-radius:14px;padding:4px 10px;font-size:13px;color:#555}
+  .cfil button.on{background:#555;border-color:#555;color:#fff}
+  .crow{display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:6px;font-size:14px;padding:5px 0;border-bottom:1px dashed #efe3bf}
+  .crow .cc{font-size:12px;color:var(--mute)}
+  .crow.out .cn{color:#999}
   .hidden{display:none}
   .actions{display:flex;gap:10px;margin-top:4px}
   .actions .btn{flex:1}
@@ -186,7 +196,7 @@ async function load(code){
     if(!$('name').value) $('name').value = customer.name || '';
     if(!$('phone').value) $('phone').value = customer.phone || '';
     products = d.products || [];
-    renderNotice(d.notice);
+    renderNotice(d.notice, d.catalog);
     render();
     show('pick');
   }catch(e){
@@ -200,7 +210,7 @@ async function load(code){
 $('enter').onclick = ()=>load($('code').value);
 $('code').addEventListener('keydown', e=>{ if(e.key==='Enter') load($('code').value); });
 
-function renderNotice(n){
+function renderNotice(n, catalog){
   n = n || {};
   const box = $('notice');
   const block = (title, cls, text) => {
@@ -221,12 +231,40 @@ function renderNotice(n){
     });
     daily += `<details class="daily"><summary>現貨 ${cnt('現貨')} 項・少量 ${cnt('少量')} 項<span class="more">點開查看</span></summary>${rows}</details>`;
   }
-  box.innerHTML = block('本週到貨','',n.thisWeek) + block('下週預計到貨','next',n.nextWeek) + daily;
+  box.innerHTML = block('本週到貨','',n.thisWeek) + block('下週預計到貨','next',n.nextWeek) + daily + catalogHTML(catalog);
   box.classList.remove('hidden');
+  box.querySelectorAll('.cfil button').forEach(b=>b.onclick=()=>{
+    box.querySelectorAll('.cfil button').forEach(x=>x.classList.toggle('on', x===b));
+    const f = b.dataset.f, seen = {};
+    box.querySelectorAll('.crow').forEach(r=>{ const ok = f==='all' || r.dataset.g===f; r.classList.toggle('hidden', !ok); if(ok) seen[r.dataset.c]=1; });
+    box.querySelectorAll('.ccat').forEach(c=>c.classList.toggle('hidden', !seen[c.dataset.c]));
+  });
+}
+
+// 貨況分組：ok＝可訂購（現貨/少量）、eta＝即將到貨（填了日期等）、out＝暫缺/未標示
+function stGroup(s){ return ORDERABLE.includes(s) ? 'ok' : (s && s!=='暫缺' ? 'eta' : 'out'); }
+
+function catalogHTML(list){
+  if(!list || !list.length) return '';
+  const cnt = g => list.filter(p=>stGroup(p.status)===g).length;
+  let rows='', last=null, ci=-1;
+  list.forEach(p=>{
+    if(p.category!==last){ ci++; rows += `<div class="dcat ccat" data-c="${ci}">${esc(p.category)}</div>`; last=p.category; }
+    const g = stGroup(p.status);
+    rows += `<div class="crow ${g}" data-g="${g}" data-c="${ci}"><span class="cc">${esc(p.code)}</span><span class="cn">${esc(p.name)}${p.note?`<small style="color:#888">（${esc(p.note)}）</small>`:''}</span><span>${limTag(p)}${stTag(p.status||'未定')}</span></div>`;
+  });
+  return `<div class="sec"><h3><span class="tag allc">本季產品清單</span><span class="upd">共 ${list.length} 項</span></h3>
+    <details class="daily"><summary>可訂購 ${cnt('ok')}・即將到貨 ${cnt('eta')}・暫缺 ${cnt('out')}<span class="more">點開查看</span></summary>
+    <div class="cfil"><button data-f="all" class="on">全部</button><button data-f="ok">可訂購</button><button data-f="eta">即將到貨</button><button data-f="out">暫缺</button></div>
+    ${rows}</details></div>`;
 }
 
 function limTag(p){ return p.limited ? '<span class="st lim">限購</span> ' : ''; }
-function stTag(s){ return s ? `<span class="st ${s==='現貨'?'sok':'slow'}">${esc(s)}</span>` : ''; }
+function stTag(s){
+  if(!s) return '';
+  const cls = s==='現貨' ? 'sok' : s==='少量' ? 'slow' : (s==='暫缺'||s==='未定') ? 'sout' : 'seta';
+  return `<span class="st ${cls}">${esc(cls==='seta' ? '預計'+s : s)}</span>`;
+}
 
 function render(){
   if(!products.length){ $('list').innerHTML = '<div class="center" style="color:#888">目前沒有可訂購的商品</div>'; return; }
