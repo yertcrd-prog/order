@@ -87,6 +87,11 @@
   .step .qty:focus{outline:none;border-color:var(--red);box-shadow:0 0 0 2px rgba(192,57,43,.15)}
   .item.on .step .qty{border-color:var(--red)}
   .qtyu{font-size:14px;color:#888}
+  .prow{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #f0d58a;border-radius:10px;padding:8px 10px;margin:6px 0}
+  .prow.on{border-color:var(--red)}
+  .prow .pn{flex:1;min-width:0;font-size:15px;font-weight:600}
+  .prow .pn small{display:block;font-size:12px;font-weight:400;color:var(--red);margin-top:2px}
+  .prehd{font-size:13px;color:#b06a00;margin-top:12px;font-weight:600}
   #hello a{color:#fff;margin-left:8px;font-size:12px;opacity:.9}
 </style>
 </head>
@@ -170,6 +175,9 @@ const DEMO = [];
 const DEMO_NOTICE = {thisWeek:'（預覽）本週到貨的商品會列在這裡', nextWeek:'（預覽）下週預計到貨的商品會列在這裡', updated:'2026/12/10'};
 
 let products = [];
+const pre = {};          // 預訂：本週／下週到貨品項 → 數量
+let lastNotice = null;   // 給「再訂一筆」重畫公告用
+const splitItems = t => String(t||'').split(/[\n,，、;；]+/).map(x=>x.trim()).filter(Boolean);
 const qty = {};
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -217,11 +225,14 @@ $('code').addEventListener('keydown', e=>{ if(e.key==='Enter') load($('code').va
 
 function renderNotice(n, catalog){
   n = n || {};
+  lastNotice = [n, catalog];
   const box = $('notice');
   const block = (title, cls, text) => {
-    const lines = String(text||'').split(/\n+/).map(t=>t.trim()).filter(Boolean);
-    return `<h3><span class="tag ${cls}">${title}</span></h3>` +
-      (lines.length ? `<ul>${lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>` : '<p class="empty">暫無</p>');
+    const lines = splitItems(text);
+    return `<h3><span class="tag ${cls}">${title}</span><span class="upd">可預訂</span></h3>` +
+      (lines.length ? lines.map(l=>`<div class="prow ${pre[l]?'on':''}"><div class="pn">${esc(l)}<small>最終數量待公司分配後回覆</small></div>
+        <div class="step"><input class="qty" type="number" inputmode="numeric" pattern="[0-9]*" min="0" placeholder="0" value="${pre[l]||''}" data-k="${esc(l)}" oninput="setP(this,true)" onblur="setP(this)" aria-label="預訂數量"><span class="qtyu">箱</span></div></div>`).join('')
+        : '<p class="empty">暫無</p>');
   };
   // 每日貨品清單：只列現貨／少量
   const avail = products.filter(p=>ORDERABLE.includes(p.status));
@@ -323,9 +334,17 @@ function setQ(i,v,typing){
 function chg(i,d){ setQ(i,(qty[i]||0)+d); }
 
 function picked(){ return products.map((p,i)=>({...p,qty:qty[i]||0})).filter(p=>p.qty>0); }
+function prePicked(){ return Object.keys(pre).filter(k=>pre[k]>0).map(k=>({name:k, qty:pre[k]})); }
+function setP(el, typing){
+  const v = Math.max(0, Math.min(9999, Math.floor(Number(el.value)||0)));
+  pre[el.dataset.k] = v;
+  el.closest('.prow').classList.toggle('on', v>0);
+  if(!typing) el.value = v || '';
+  updateBar();
+}
 
 function updateBar(){
-  const items = picked();
+  const items = picked().concat(prePicked());
   const count = items.reduce((s,p)=>s+p.qty,0);
   $('barQty').textContent = count ? `已選 ${items.length} 項，共 ${count} 箱` : '尚未選擇商品';
   $('next').disabled = !count;
@@ -333,7 +352,15 @@ function updateBar(){
 
 function summaryHTML(items){
   return items.map(p=>`<div class="row"><span>${esc(p.code)} ${esc(p.name)} ${limTag(p)}</span><span>× ${p.qty}${esc(p.unit||'')}</span></div>`).join('')
-    + (items.some(p=>p.limited) ? '<div class="limnote">※ 限購商品的實際數量將由我們確認後調整</div>' : '');
+    + (items.some(p=>p.limited) ? '<div class="limnote">※ 限購商品的實際數量將由我們確認後調整</div>' : '')
+    + preHTML();
+}
+function preHTML(){
+  const ps = prePicked();
+  if(!ps.length) return '';
+  return '<div class="prehd">預訂（本週／下週到貨）</div>' +
+    ps.map(p=>`<div class="row"><span>${esc(p.name)}</span><span>× ${p.qty}箱</span></div>`).join('') +
+    '<div class="limnote">※ 預訂商品最終數量待公司分配後回覆</div>';
 }
 
 function show(id){
@@ -365,7 +392,7 @@ $('submit').onclick = async ()=>{
       await new Promise(r=>setTimeout(r,600));
       res = {ok:true, orderNo:'預覽-001'};
     }else{
-      const r = await fetch(API_URL,{method:'POST',body:JSON.stringify({code:custCode,name,phone,items:items.map(p=>({code:p.code,qty:p.qty}))})});
+      const r = await fetch(API_URL,{method:'POST',body:JSON.stringify({code:custCode,name,phone,items:items.map(p=>({code:p.code,qty:p.qty})),preorders:prePicked()})});
       res = await r.json();
     }
     if(!res.ok) throw new Error(res.error||'送出失敗');
@@ -381,6 +408,8 @@ $('submit').onclick = async ()=>{
 
 $('again').onclick = ()=>{
   Object.keys(qty).forEach(k=>delete qty[k]);
+  Object.keys(pre).forEach(k=>delete pre[k]);
+  if(lastNotice) renderNotice(lastNotice[0], lastNotice[1]);
   render(); show('pick');
 };
 
