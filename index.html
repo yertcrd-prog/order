@@ -420,6 +420,7 @@ $('again').onclick = ()=>{
   if(!c){ try{ c = localStorage.getItem('custCode') || ''; }catch(e){} }
   load(c);
 })();
+  const _rn=renderNotice;renderNotice=function(n,c){_rn(n,c);const x=splitItems((n||{}).confirmed);if(!x.length)return;const d=document.createElement('div');d.innerHTML='<h3><span class="tag" style="background:#2a5ea8">確認會到貨</span></h3><div style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px">'+x.map(t=>'<span style="background:#fff;border:1px solid #c9d8f0;color:#2a5ea8;border-radius:14px;padding:3px 10px;font-size:14px">'+esc(t)+'</span>').join('')+'</div>';const b=$('notice'),h=[...b.querySelectorAll('h3')].find(e=>e.textContent.includes('每日貨品清單'));b.insertBefore(d,h||null);};
 </script>
 </body>
 </html>
